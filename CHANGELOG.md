@@ -2,6 +2,11 @@
 
 Notable changes to the guide and the Home Assistant package. Dates are in ISO format.
 
+## 1.0.1 - 2026-11-29
+
+- README: what the setup is for, what it powers, how long a battery lasts, and why the internet connection stays up during an outage.
+- Testing and results: internet availability during outages.
+
 ## 1.0.0 - 2026-11-27
 
 First public version.

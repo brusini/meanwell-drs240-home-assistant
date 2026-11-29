@@ -71,6 +71,7 @@ The first two weeks on site, about 315 hours, from the Home Assistant recorder:
 | Lowest battery voltage | 13.0 V |
 | Lowest state of charge | 74% |
 | Battery cut-offs | None |
+| Internet connection during outages | Up the whole time, in the ten days for which a connectivity check was running: 45 outages, 45 hours without AC power, 12 of them longer than an hour. The check is a ping from the Home Assistant host to a public address. The connection is fiber over a passive optical network, with the fiber modem and the router on the DRS output |
 | Recharge after the second-longest outage, 6 hours 38 minutes and 12.7 Ah | 117 minutes at 6.12 A, then constant voltage at 14.09 V. Rest state 130 minutes after AC returned. The longest outage isn't used here, because a burst of interruptions followed it |
 | Rest state | Output 14.20 V, battery settles between 13.7 V and 14.0 V |
 | Internal temperature | 25°C to 48°C |

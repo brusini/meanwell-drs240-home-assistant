@@ -9,6 +9,19 @@ Everything here was measured on one DRS-240-12 with a 12.8 V 50 Ah LiFePO4 batte
 
 ![Home Assistant dashboard for the DRS-240: power, battery, protections, charge stages, 24-hour charts, and settings](images/dashboard-overview.png)
 
+## What it's for
+
+In some places AC power fails often: several times a day, for hours at a time, on a schedule or without warning. This setup keeps a small network running through such outages, at a place where nobody checks on it every day.
+
+- **What it powers.** A fiber modem, a router, a camera: devices that draw little power and mostly run on 12 V DC. There's no inverter. The battery feeds them directly through the DRS-240, which is a power supply, a battery charger, and a DC-UPS in one DIN-rail unit. The tested site draws about 30 W this way.
+- **How long it lasts.** Divide the usable battery capacity by the load current. The tested 50 Ah LiFePO4 battery delivered about 49 Ah: 15 hours at a load of 2.6 A to 4.4 A, and 30 hours at 0.8 A to 1.9 A. As a rule of thumb, 50 Ah gives about 24 hours at 2 A, 12 hours at 4 A, and 8 hours at 6 A, and a 100 Ah battery gives twice that.
+- **Why the internet stays up.** With a fiber connection over a passive optical network (PON), nothing between your fiber modem and the provider's exchange needs power from your street. If the modem and the router run from the battery, the connection usually survives a local outage. On the tested site it stayed up through all 45 outages of a ten-day period, 45 hours without AC power in total.
+- **What you can do from far away.** Because the connection stays up, you keep full access during an outage. You see the state of charge and the runtime left, you get the alerts, and you can diagnose a problem before the battery is empty.
+
+Home Assistant needs backup power too, or the alerts stop when you need them most. It can run from the DRS output through a suitable converter, or from a small UPS of its own, as on the tested system.
+
+In its first two weeks on site, the setup carried the load through 138 power outages: 59 hours without AC power in total, the longest outage almost 7 hours. That longest outage used a quarter of the battery.
+
 ## How the parts connect
 
 AC power feeds the DRS-240. The DRS powers the loads and charges the battery. Home Assistant reads the DRS over RS-485 (Modbus RTU) through a USB adapter.
