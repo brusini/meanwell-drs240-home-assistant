@@ -33,11 +33,13 @@ Look at `sensor.drs_charge_status_raw`:
 - **Anything else:** not seen in the tests. Try the steps below, and please report the status values.
 
 1. Interrupt AC power to the DRS for 10 to 20 seconds.
-2. Check that the battery current turns positive within a few seconds after AC returns.
+2. Check that the battery current turns positive within half a minute after AC returns.
+
+With the [charge restart package](lifepo4-charging.md#restart-the-charge-automatically) installed, this happens by itself after 5 minutes. If it didn't, read the message the automation sent, and check that the switch entity is available and on.
 
 Background and numbers are in [When the charge doesn't restart](lifepo4-charging.md#when-the-charge-doesnt-restart).
 
-If the state appears right after you powered the DRS up, give it a few minutes first. In the early tests the unit showed this state after every start. In the final configuration the charge began 22 seconds after the start. The alert for this state waits 20 minutes, so that a slow start doesn't raise it.
+If the state appears right after you powered the DRS up, give it a few minutes first. In the early tests the unit showed this state after every start. In the final configuration the charge began 22 seconds after the start. The alert for this state waits 20 minutes, so that a slow start doesn't raise it. The charge restart automation acts after 5 minutes. That's fine after a start too: in the early tests, an interruption of AC power ended the state there as well.
 
 ## The battery loses charge every night, with AC power present
 

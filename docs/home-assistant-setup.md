@@ -128,6 +128,18 @@ If it stays off:
 
 Details are in [Settings watchdog](state-of-charge-and-alerts.md#settings-watchdog).
 
+### Recommended: the charge restart automation
+
+If you use a LiFePO4 battery and have a smart plug or relay on the AC input, add the automation that restarts a charge that didn't start. Read [Restart the charge automatically](lifepo4-charging.md#restart-the-charge-automatically) first: it explains what the automation does and what to set on the plug.
+
+1. Add the plug or relay to Home Assistant, and note the entity ID of its switch.
+2. Copy [`homeassistant/packages/drs240_charge_restart.yaml`](../homeassistant/packages/drs240_charge_restart.yaml) into the `packages` folder.
+3. Search for `SET ME` and replace `switch.drs_ac_input` with the entity ID of your switch. Keep the `&drs_ac_switch` in front of it: the guard automation refers to it.
+4. Check the configuration and restart Home Assistant.
+5. Do a test run while you're on site. Go to **Settings** > **Automations & scenes**, open the menu of **DRS charge restart**, and select **Run actions**. The switch must go off and come back on after 15 seconds, and the loads must keep running. Two minutes later you get a message that starts with "Test run".
+
+A test run does one interruption, whatever the state of the charge. It still respects the voltage limit. It also counts as a run: for the next hour, the automation doesn't act by itself.
+
 ### Optional: the battery cold alert
 
 If you have a temperature sensor on the battery:
@@ -201,6 +213,7 @@ How the counter works is in [State of charge and alerts](state-of-charge-and-ale
 | `automation.drs_ac_alert`, `drs_low_battery`, `drs_link_lost`, `drs_link_back`, `drs_fault`, `drs_discharge_on_ac`, `drs_not_recharging` | The alerts. The names match the `id` of each automation in the file |
 | `automation.drs_soc_flags` | Keeps the two counter helpers in step. Not an alert |
 | `automation.drs_battery_cold`, `sensor.drs_battery_cold_reported` | Only with the optional battery cold package: the alert, and the level it reported last |
+| `automation.drs_charge_restart`, `automation.drs_charge_restart_guard`, `binary_sensor.drs_cc_but_discharging`, `input_boolean.drs_charge_restart_active` | Only with the charge restart package: the automation, its guard, the state it watches for, and a flag that's on while the automation holds the AC input off. Don't switch the flag by hand |
 
 ## Differences from the tested package
 
@@ -215,8 +228,9 @@ The package in this repository is a generalized version of the one that ran on t
 - The battery cold alert names its temperature sensor in one place.
 - Three `unique_id` values were corrected to match their entity IDs. The automations were renamed so that their entity IDs match their `id`, and two of them got a new `id`: `drs_ac_alert` and `drs_discharge_on_ac`.
 - The settings reference holds the configuration from this guide on a factory unit, not the registers of the tested unit. The table in [Match the settings reference](#7-match-the-settings-reference) shows both.
+- The charge restart package was added after the tests. The tested site runs it with its own switch entity and message texts.
 
-What was checked after these changes: the YAML passes yamllint, and every template in the package was rendered through the template API of the live test system without an error. What wasn't: the published file hasn't run through a power outage on a real system. If **Check configuration** or an alert shows a problem, please open an issue.
+What was checked after these changes: the YAML passes yamllint, and every template in the package was rendered through the template API of the live test system without an error. The charge restart package also runs in Home Assistant against a simulated unit, in the checks of this repository. What wasn't: the published files haven't run through a power outage on a real system. If **Check configuration** or an alert shows a problem, please open an issue.
 
 ## Update or remove the package
 

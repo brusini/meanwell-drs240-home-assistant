@@ -28,7 +28,7 @@ AC power feeds the DRS-240. The DRS powers the loads and charges the battery. Ho
 
 ```mermaid
 flowchart LR
-    AC[AC power] --> PLUG[Smart plug or relay, recommended]
+    AC[AC power] --> PLUG[Smart plug or relay]
     PLUG --> DRS[DRS-240]
     DRS -->|DC output| LOADS[Loads]
     DRS <-->|fuse at the battery| BAT[LiFePO4 battery]
@@ -42,6 +42,7 @@ flowchart LR
 - **Sensors** for every useful register: AC input, output voltage and current, battery voltage and current, internal temperature, three status words decoded into 21 flags, and 21 settings read back every 5 minutes.
 - **State of charge and runtime.** The DRS reports neither, so the package counts ampere-hours itself and corrects the count whenever the battery is full or empty.
 - **Alerts** for a power outage, a low battery, a lost Modbus link, faults, changed settings, a battery that discharges while AC power is present, and a battery that isn't recharged.
+- **An automatic charge restart.** About once in five days, the tested unit didn't restart the charge after a short outage. An optional automation notices that and clears it by interrupting AC power for 15 seconds, through a smart plug or relay on the AC input.
 - **A dashboard** with one view for everything.
 - **A guarded write script** for the few registers worth changing. It refuses the three registers that control the output (`OPERATION`, `VOUT_SET`, and `SYSTEM_CONFIG`), and it limits the others to sane ranges.
 
@@ -53,7 +54,7 @@ These are the things the manual doesn't tell you, or tells you differently. The 
 2. **Several registers accept a write, read it back, and change nothing.** That includes the output voltage, the charge current, and the taper current. On the tested unit the charge current followed the knob on the panel and ignored the register. See [Modbus register map](docs/modbus-register-map.md#settings).
 3. **3-stage charging drains a LiFePO4 battery.** In the float stage the AC side held 12.0 V, and the battery fed the whole load with AC present: about 9 Ah in 10 hours. See [LiFePO4 charging](docs/lifepo4-charging.md).
 4. **2-stage charging with the flooded preset (14.2 V) worked.** After the charge the battery rests, isolated. On site there were 138 power outages in two weeks. For 69 of them AC stayed on long enough afterward to judge the result, and the charge restarted by itself after 67.
-5. **Twice it didn't restart.** The DRS reported the constant-current stage while the battery kept discharging into the load, for about two hours the first time and two and a half the second, until the next interruption of AC power. That's why this guide treats the alerts and a remotely switchable plug on the AC input as part of the setup. See [LiFePO4 charging](docs/lifepo4-charging.md#when-the-charge-doesnt-restart).
+5. **About once in five days it didn't restart, and a short interruption of AC power fixed it.** Three times in the first 16 days on site, after outages of 10 to 15 seconds, the DRS reported the constant-current stage while the battery kept discharging into the load, for up to two and a half hours. Each time, the state ended with the next interruption of AC power, and the charge started. So the setup includes a smart plug or relay on the AC input and an automation that does the interruption by itself. See [LiFePO4 charging](docs/lifepo4-charging.md#when-the-charge-doesnt-restart).
 6. **Leave the force-start pins open.** With CN12 pins 7 and 8 linked, the unit stopped switching to the battery after a battery cut-off. See [Hardware and wiring](docs/hardware-and-wiring.md#cn12-address-ntc-and-force-start).
 
 ## Quick start
@@ -64,8 +65,9 @@ Do the steps in this order. The last two settings of the unit need Home Assistan
 2. Wire the DRS, the battery with its fuse, the smart plug or relay on the AC input, and the RS-485 adapter, and power the unit up: [Hardware and wiring](docs/hardware-and-wiring.md).
 3. Copy [`homeassistant/packages/drs240.yaml`](homeassistant/packages/drs240.yaml) into your Home Assistant, set the serial port, the slave ID, and the battery capacity, and restart: [Home Assistant setup](docs/home-assistant-setup.md), steps 1 to 6.
 4. Now that you can see the battery current, set the charge current with the knob and write the battery cut-off: [Set the charge current](docs/lifepo4-charging.md#set-the-charge-current) and [Set the battery cut-off](docs/lifepo4-charging.md#set-the-battery-cut-off). Then finish with [step 7 of the setup](docs/home-assistant-setup.md#7-match-the-settings-reference).
-5. Add the [dashboard](docs/dashboard.md).
-6. Wait for the first charge to finish, then run the first two outage tests while you're still on site: [Repeat the tests on your system](docs/testing-and-results.md#repeat-the-tests-on-your-system). The tests take less than an hour. The charge before them can take several hours.
+5. Copy [`homeassistant/packages/drs240_charge_restart.yaml`](homeassistant/packages/drs240_charge_restart.yaml) too, set the entity ID of your smart plug in it, and do a test run: [The charge restart automation](docs/home-assistant-setup.md#recommended-the-charge-restart-automation).
+6. Add the [dashboard](docs/dashboard.md).
+7. Wait for the first charge to finish, then run the first two outage tests while you're still on site: [Repeat the tests on your system](docs/testing-and-results.md#repeat-the-tests-on-your-system). The tests take less than an hour. The charge before them can take several hours.
 
 ## Documentation
 
@@ -73,7 +75,7 @@ Do the steps in this order. The last two settings of the unit need Home Assistan
 | --- | --- |
 | [Hardware and wiring](docs/hardware-and-wiring.md) | Panel, terminals, battery fuse, RS-485 cable, Modbus address, optional parts |
 | [Operating modes](docs/operating-modes.md) | On AC, on battery, cut-off, output voltage, start-up, charge curves, the Battery Start button |
-| [LiFePO4 charging](docs/lifepo4-charging.md) | The float problem, what was tried, the configuration that worked, and its limits |
+| [LiFePO4 charging](docs/lifepo4-charging.md) | The float problem, what was tried, the configuration that worked, and the automatic restart for the times it doesn't |
 | [Modbus register map](docs/modbus-register-map.md) | Reference: registers, bit fields, and which writes take effect |
 | [Home Assistant setup](docs/home-assistant-setup.md) | Installing and checking the package, entity reference |
 | [State of charge and alerts](docs/state-of-charge-and-alerts.md) | How the counter works, how accurate it is, every alert, the write script |
@@ -113,9 +115,9 @@ Do the steps in this order. The last two settings of the unit need Home Assistan
 | 12 V regulator for sensitive loads | Mean Well DDR-60G-12 |
 | Home Assistant | Home Assistant OS 18.3, Core 2026.9.4, on a Raspberry Pi 5 |
 | Dashboard charts | apexcharts-card 2.2.3 |
-| Period | First readings on October 3, 2026, bench tests October 12–28. Then moved to its site. This guide uses the first two weeks of site data |
+| Period | First readings on October 3, 2026, bench tests October 12–28. Then moved to its site. This guide uses the first two weeks of site data, and the third failed restart, on day 16 |
 
-Not tested: the 24 V, 36 V, and 48 V models, the DRS-480, the CANBus version, lead-acid batteries, the NTC temperature sensor, the AGM/LiFePO4 preset, charging below 8°C, and loads above 4.4 A. The published package is a generalized version of the one that ran in the tests. Its templates were rendered against the live test system, but the package as published hasn't run through an outage. The differences are listed in [Home Assistant setup](docs/home-assistant-setup.md#differences-from-the-tested-package).
+Not tested: the 24 V, 36 V, and 48 V models, the DRS-480, the CANBus version, lead-acid batteries, the NTC temperature sensor, the AGM/LiFePO4 preset, charging below 8°C, and loads above 4.4 A. The published package is a generalized version of the one that ran in the tests. Its templates were rendered against the live test system, but the package as published hasn't run through an outage. The charge restart package runs on the tested site, and in Home Assistant against a simulated unit in the checks of this repository. The differences are listed in [Home Assistant setup](docs/home-assistant-setup.md#differences-from-the-tested-package).
 
 ## Safety and disclaimer
 

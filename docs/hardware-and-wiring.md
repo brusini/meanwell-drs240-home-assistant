@@ -17,7 +17,7 @@ This page isn't a replacement for the installation chapter of the manual. For DI
 | Battery and load wire | Tested: 2.5 mm² stranded copper. The terminals take 12–24 AWG (section 4.1) |
 | USB to RS-485 adapter | Any adapter that Home Assistant sees as a serial port. Tested: Waveshare USB TO RS485 |
 | Ethernet patch cord | One RJ45 plug goes into the DRS. You cut the other end off |
-| Smart plug or relay for the AC input | Strongly recommended with a LiFePO4 battery. It lets you interrupt AC power remotely. See [Recommended and optional parts](#recommended-and-optional-parts) |
+| Smart plug or relay for the AC input | Part of the setup with a LiFePO4 battery. An automation uses it to interrupt AC power when a charge doesn't start. See [Recommended and optional parts](#recommended-and-optional-parts) |
 | Optional | A temperature sensor for the battery, and a DC-DC regulator for loads that need a steady 12 V |
 
 ## The panel
@@ -48,7 +48,7 @@ AC power enters at the bottom right, the battery connects at the bottom left, th
 ```mermaid
 flowchart LR
     subgraph AC side
-        MAINS[AC power] --> SW[Smart plug or relay, recommended]
+        MAINS[AC power] --> SW[Smart plug or relay]
     end
     SW -->|L, N, earth| DRS[DRS-240]
     BAT[Battery] ---|BAT+ through the fuse, BAT−| DRS
@@ -143,18 +143,19 @@ The knob has no scale, only an arrow toward a plus sign for more current. You ad
 
 ### A smart plug or relay on the AC input
 
-This one is strongly recommended if you use a LiFePO4 battery. Put a remotely switchable plug or relay in front of the AC input. It lets you interrupt AC power for a few seconds from anywhere, and on the tested unit that restarts a charge that didn't start by itself. It happened twice in two weeks on site. See [When the charge doesn't restart](lifepo4-charging.md#when-the-charge-doesnt-restart).
+Treat this one as part of the setup if you use a LiFePO4 battery. Put a remotely switchable plug or relay in front of the AC input. On the tested unit, a charge sometimes didn't start after a short outage, about once in five days on site, and interrupting AC power for a few seconds started it every time. With the plug, an [automation](lifepo4-charging.md#restart-the-charge-automatically) does that by itself, and you can do it from anywhere. See [When the charge doesn't restart](lifepo4-charging.md#when-the-charge-doesnt-restart).
 
 Choose one that:
 
 - Switches itself on again after a power outage. On most devices this setting is called the power-on state.
 - Is rated for the inrush current of the DRS.
 - Works in Home Assistant without an internet connection, if you can.
+- Can switch back on by itself after a set time, if you can get one. That makes the automatic restart safer.
 
 The tested system uses a Sonoff MINIR3 smart relay with its power-on state set to on.
 
 > [!WARNING]
-> If the network that reaches the plug runs from the DRS, an empty battery makes the plug unreachable. Switch it off only for a few seconds, and only while the battery has charge. The [dashboard](dashboard.md) tile for the plug asks for confirmation for this reason.
+> If the network that reaches the plug runs from the DRS, an empty battery makes the plug unreachable. Switch it off only for a few seconds, and only while the battery has charge. The automation follows the same rule. The [dashboard](dashboard.md) tile for the plug asks for confirmation for this reason.
 
 ### A temperature sensor on the battery
 

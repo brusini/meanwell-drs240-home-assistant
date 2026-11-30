@@ -1,0 +1,210 @@
+# Optional: automatic restart of a charge that didn't start ("CC but discharging") on the DRS-240
+# Guide: docs/lifepo4-charging.md in https://github.com/brusini/meanwell-drs240-home-assistant
+#
+# Needs drs240.yaml (script.drs_notify and the DRS sensors) and a switch entity for a smart plug or relay
+# on the AC input of the DRS-240.
+# Why: after some short power outages the tested unit reports the constant-current stage while the
+# battery keeps feeding the load. A short interruption of AC power ends that state. This package does
+# the interruption for you.
+#
+# What it does: when the state has lasted 5 min, it switches the AC input off for 15 s and on again and
+# checks the battery current 2 min later. It tries up to 3 times in a row, runs at most once an hour,
+# and tells you the result every time.
+# What it doesn't do: it never interrupts AC power while the battery is below 12.5 V. Then you get a
+# message and decide yourself.
+# To try it: run the automation by hand (Run actions). That does one interruption, whatever the state.
+#
+# The switch must come back on in every case. Read "Before you turn it on" in docs/lifepo4-charging.md first.
+# A smart plug is not an isolator: before you work on the unit, disconnect AC power by hand.
+
+# ---------- Set while the AC input is switched off by this package. The guard below watches it. ----------
+input_boolean:
+  drs_charge_restart_active:
+    name: DRS charge restart active
+    icon: mdi:restart-alert
+
+template:
+  - binary_sensor:
+      # AC present, constant-current stage reported, but the battery feeds the load
+      - name: DRS CC but discharging
+        unique_id: drs_cc_but_discharging
+        icon: mdi:battery-alert-variant-outline
+        state: >-
+          {{ is_state('binary_sensor.drs_link', 'on') and is_state('binary_sensor.drs_ac_fail', 'off')
+             and is_state('binary_sensor.drs_charge_stage_cc', 'on')
+             and states('sensor.drs_battery_current') | float(0) < -0.3 }}
+
+automation:
+  - id: drs_charge_restart
+    alias: DRS charge restart
+    mode: single
+    max_exceeded: silent
+    variables:
+      # SET ME: the entity ID of the switch on the AC input of the DRS. The guard below reuses it.
+      ac_switch: &drs_ac_switch switch.drs_ac_input
+      off_seconds: 15            # how long AC stays off. 10 to 20 s worked on the tested unit
+      attempts: 3                # interruptions in a row before the automation gives up
+      min_battery_voltage: 12.5  # below this, AC power is left alone. The value suits a 12 V LiFePO4 battery
+      # True when you run the automation by hand: one test interruption, whatever the state
+      manual: "{{ trigger.platform is none }}"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.drs_cc_but_discharging
+        to: "on"
+        for: "00:05:00"
+    conditions:
+      # At most one run an hour. If the state comes back sooner, the alerts of drs240.yaml take over
+      - condition: template
+        value_template: >-
+          {{ now() - (this.attributes.last_triggered | default(as_datetime(0), true)) > timedelta(hours=1) }}
+    actions:
+      # After a power outage the switch needs time to reconnect. Wait for it.
+      - wait_template: "{{ is_state(ac_switch, 'on') }}"
+        timeout: "00:10:00"
+        continue_on_timeout: true
+      - if: "{{ not wait.completed }}"
+        then:
+          - action: script.drs_notify
+            data:
+              title: "DRS-240: charge restart"
+              message: >-
+                The battery is discharging on AC, but the AC input switch {{ ac_switch }} reads
+                "{{ states(ac_switch) }}". AC power was not interrupted.
+                Battery {{ states('sensor.drs_battery_voltage') }} V, {{ states('sensor.drs_battery_current') }} A.
+          - stop: The AC input switch isn't ready
+      - repeat:
+          count: "{{ 1 if manual else attempts }}"
+          sequence:
+            - if: "{{ not manual and not is_state('binary_sensor.drs_cc_but_discharging', 'on') }}"
+              then:
+                - stop: The state ended by itself
+            - if: "{{ states('sensor.drs_battery_voltage') | float(0) < min_battery_voltage }}"
+              then:
+                - action: script.drs_notify
+                  data:
+                    title: "DRS-240: charge restart"
+                    message: >-
+                      {{ 'Test run' if manual else 'The battery is discharging on AC' }}: the battery is at
+                      {{ states('sensor.drs_battery_voltage') }} V, below the limit of {{ min_battery_voltage }} V.
+                      AC power was not interrupted.
+                      {% if not manual %}To restart the charge yourself, interrupt AC power to the DRS for 10 to 20 s.{% endif %}
+                - stop: The battery is too low
+            # The interruption. The flag tells the guard that the switch is off on purpose.
+            - action: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.drs_charge_restart_active
+            - action: switch.turn_off
+              continue_on_error: true
+              target:
+                entity_id: "{{ ac_switch }}"
+            - delay:
+                seconds: "{{ off_seconds }}"
+            # Switch on again, and make sure: up to 6 tries, 20 s apart
+            - repeat:
+                sequence:
+                  - action: switch.turn_on
+                    continue_on_error: true
+                    target:
+                      entity_id: "{{ ac_switch }}"
+                  - wait_template: "{{ is_state(ac_switch, 'on') }}"
+                    timeout: "00:00:20"
+                    continue_on_timeout: true
+                until: "{{ is_state(ac_switch, 'on') or repeat.index >= 6 }}"
+            - if: "{{ not is_state(ac_switch, 'on') }}"
+              then:
+                # The flag stays on, so the guard keeps trying
+                - action: script.drs_notify
+                  data:
+                    title: "DRS-240: AC input switch is off"
+                    message: >-
+                      The AC input switch {{ ac_switch }} did not switch on again after a charge restart
+                      (it reads "{{ states(ac_switch) }}"). The DRS is running from the battery.
+                      Home Assistant keeps trying. Switch it on yourself if you can.
+                      Battery {{ states('sensor.drs_battery_voltage') }} V, SOC {{ states('sensor.drs_battery_soc') }}%.
+                - stop: The AC input switch did not switch on again
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.drs_charge_restart_active
+            # On the tested unit the charge started within half a minute after AC returned
+            - delay: "00:02:00"
+            - if: "{{ manual or is_state('binary_sensor.drs_cc_but_discharging', 'off') }}"
+              then:
+                - action: script.drs_notify
+                  data:
+                    title: "DRS-240: charge restart"
+                    message: >-
+                      {% if manual %}Test run: AC power was interrupted for {{ off_seconds }} s.
+                      {%- else %}The battery was discharging on AC. AC power was interrupted for {{ off_seconds }} s
+                      (attempt {{ repeat.index }} of {{ attempts }}).{% endif %}
+                      {% if is_state('binary_sensor.drs_ac_fail', 'on') %}Now AC power is missing.
+                      {%- elif is_state('binary_sensor.drs_link', 'off') %}Now the Modbus link is down, so the result is unknown.
+                      {%- elif is_state('binary_sensor.drs_cc_but_discharging', 'on') %}The battery is discharging on AC.
+                      {%- else %}The battery is {{ 'not' if manual else 'no longer' }} discharging.{% endif %}
+                      Battery {{ states('sensor.drs_battery_voltage') }} V, {{ states('sensor.drs_battery_current') }} A,
+                      CHG_STATUS {{ states('sensor.drs_charge_status_raw') }}.
+                - stop: Done
+      - action: script.drs_notify
+        data:
+          title: "DRS-240: charge restart failed"
+          message: >-
+            AC power was interrupted {{ attempts }} times for {{ off_seconds }} s each, and the battery is still
+            discharging on AC. No further attempt for an hour.
+            Battery {{ states('sensor.drs_battery_voltage') }} V, {{ states('sensor.drs_battery_current') }} A,
+            SOC {{ states('sensor.drs_battery_soc') }}%, CHG_STATUS {{ states('sensor.drs_charge_status_raw') }}.
+
+  # Makes sure the AC input switch is on again if a restart was cut short, for example because
+  # Home Assistant restarted between "off" and "on". It acts only while the flag above is set.
+  - id: drs_charge_restart_guard
+    alias: DRS charge restart guard
+    mode: single
+    max_exceeded: silent
+    variables:
+      ac_switch: *drs_ac_switch
+    triggers:
+      - trigger: homeassistant
+        event: start
+        id: start
+      - trigger: state
+        entity_id: input_boolean.drs_charge_restart_active
+        to: "on"
+        for: "00:03:00"
+      - trigger: time_pattern
+        minutes: "/10"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ is_state('input_boolean.drs_charge_restart_active', 'on')
+             and (trigger.id == 'start'
+                  or (now() - states.input_boolean.drs_charge_restart_active.last_changed).total_seconds() > 170) }}
+    actions:
+      # Keep trying until the switch is on: every 30 s, for up to a day
+      - repeat:
+          sequence:
+            - action: switch.turn_on
+              continue_on_error: true
+              target:
+                entity_id: "{{ ac_switch }}"
+            - wait_template: "{{ is_state(ac_switch, 'on') }}"
+              timeout: "00:00:30"
+              continue_on_timeout: true
+            - if: "{{ repeat.index == 10 and not is_state(ac_switch, 'on') }}"
+              then:
+                - action: script.drs_notify
+                  data:
+                    title: "DRS-240: AC input switch is off"
+                    message: >-
+                      The AC input switch {{ ac_switch }} still reads "{{ states(ac_switch) }}" after a charge
+                      restart. The DRS is running from the battery. Switch it on yourself.
+                      Battery {{ states('sensor.drs_battery_voltage') }} V, SOC {{ states('sensor.drs_battery_soc') }}%.
+          until: "{{ is_state(ac_switch, 'on') or repeat.index >= 2880 }}"
+      - if: "{{ is_state(ac_switch, 'on') }}"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.drs_charge_restart_active
+          - action: script.drs_notify
+            data:
+              title: "DRS-240: charge restart"
+              message: >-
+                A charge restart was cut short while the AC input switch was off.
+                The switch {{ ac_switch }} is on again.

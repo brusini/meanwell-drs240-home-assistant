@@ -87,7 +87,7 @@ All alerts call `script.drs_notify`. The thresholds are in the package and are e
 | --- | --- | --- | --- |
 | **No AC power** (`drs_ac_alert`) | `AC_FAIL` has been set for 5 minutes | Tells you an outage has started, with the SOC and the estimated runtime. Shorter interruptions stay quiet: on the tested site they came by the dozen | Nothing, unless the runtime is too short |
 | **AC power is back** (`drs_ac_alert`) | AC has been back for 1 minute, after a reported outage | It then waits up to 15 minutes and tells you whether the charge started | If it says "no charge started", see the next two rows |
-| **Battery discharging on AC** (`drs_discharge_on_ac`) | AC is present and the battery current has been below –0.3 A for 20 minutes | The ["CC but discharging"](lifepo4-charging.md#when-the-charge-doesnt-restart) state: the battery is draining although AC is present | Interrupt AC power to the DRS for 10 to 20 seconds |
+| **Battery discharging on AC** (`drs_discharge_on_ac`) | AC is present and the battery current has been below –0.3 A for 20 minutes | The ["CC but discharging"](lifepo4-charging.md#when-the-charge-doesnt-restart) state: the battery is draining although AC is present | Interrupt AC power to the DRS for 10 to 20 seconds. With the [charge restart package](#charge-restart-messages) installed, this alert means that the automation didn't clear the state: read its message |
 | **Battery not recharging** (`drs_not_recharging`) | On AC for 1 hour with no charge stage and the SOC below 90% or the battery below 13.0 V. Or: a charge stage is shown, but less than 0.3 A has flowed for 30 minutes | The first case catches a battery that's left partly discharged. The second is meant for a BMS that refuses the charge, for example because the battery is too cold. That case didn't occur in the tests | Check the battery temperature and the fuse. Try interrupting AC power |
 | **Low battery** (`drs_low_battery`) | On battery, and the SOC falls below 30%, then below 15%, the runtime falls below 1 hour, or the battery stays below 11.6 V for 2 minutes | Warns you before the cut-off. The voltage trigger works even if the counter is wrong | Reduce the load, or prepare for the output to switch off |
 | **No Modbus link** (`drs_link_lost`) | The DRS hasn't answered for 2 minutes | If the last battery voltage was near the cut-off, the message says the cut-off is the likely cause. Otherwise it points to the power or the cable | After a cut-off: wait for AC. Otherwise check the adapter and the cable |
@@ -133,6 +133,19 @@ The optional package [`drs240_battery_cold.yaml`](../homeassistant/packages/drs2
 The thresholds follow the BMS of the tested battery, which stops charging below 0°C and resumes above 5°C. Discharging continues at lower temperatures. Check the datasheet of your battery and adjust the numbers.
 
 This alert hasn't fired on the tested system. The battery there has stayed between 8°C and 12°C.
+
+### Charge restart messages
+
+The optional package [`drs240_charge_restart.yaml`](../homeassistant/packages/drs240_charge_restart.yaml) interrupts AC power when a charge didn't start. It's described in [Restart the charge automatically](lifepo4-charging.md#restart-the-charge-automatically). It sends its own messages through `script.drs_notify`:
+
+| Message | Meaning | What to do |
+| --- | --- | --- |
+| **Charge restart:** the battery is no longer discharging | The automation interrupted AC power, and the charge started | Nothing |
+| **Charge restart:** AC power was not interrupted | The state was detected, but the battery was below the voltage limit, or the switch wasn't on | Decide yourself. To restart the charge, interrupt AC power for 10 to 20 seconds |
+| **Charge restart failed** | Three interruptions didn't help | Check the unit. On the tested unit, an interruption failed only with the force-start pins linked |
+| **AC input switch is off** | The switch didn't come back on after an interruption. The DRS is running from the battery | Switch it on, by any means you have |
+| **Charge restart:** a charge restart was cut short | A run was cut short, for example by a restart of Home Assistant, and the guard switched the AC input on again | Nothing |
+| **Charge restart:** test run | You ran the automation by hand | Nothing |
 
 ## The register write script
 
