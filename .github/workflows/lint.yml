@@ -48,3 +48,11 @@ jobs:
         run: |
           docker run --rm -v "$PWD/ci-config:/config" ghcr.io/home-assistant/home-assistant:stable \
             python -m homeassistant --script check_config --config /config --files
+
+  charge-restart:
+    name: Charge restart automation, simulated
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the optional package in Home Assistant against a simulated unit
+        run: python3 .github/scripts/charge_restart_sim.py
