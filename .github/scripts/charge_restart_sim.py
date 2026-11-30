@@ -2,12 +2,13 @@
 """Run drs240_charge_restart.yaml in a real Home Assistant against a simulated DRS-240.
 
 The simulation replaces the DRS sensors and the AC input switch with helpers, shortens the waiting
-times of the package, and plays four scenarios:
+times of the package, and plays five scenarios:
 
   A  the charge is stuck and one interruption restarts it
   B  the charge is stuck and no interruption helps
   C  the charge is stuck, but the battery is below the voltage limit
   D  a restart was cut short while the switch was off (the guard has to switch it on)
+  E  the automation is run by hand (one test interruption)
 
 It checks what the automations did with the switch and which messages they sent.
 Usage: python .github/scripts/charge_restart_sim.py [image]
@@ -255,12 +256,28 @@ automation:
           text: >-
             SCENARIO D END flag={{ states('input_boolean.drs_charge_restart_active') }}
             plug={{ states('switch.drs_ac_input') }} stuck={{ states('binary_sensor.drs_cc_but_discharging') }}
+      - action: script.sim_reset
+
+      - action: script.sim_log
+        data:
+          text: "SCENARIO E START"
+      - action: automation.trigger
+        target:
+          entity_id: automation.drs_charge_restart
+        data:
+          skip_condition: true
+      - delay: 20
+      - action: script.sim_log
+        data:
+          text: >-
+            SCENARIO E END flag={{ states('input_boolean.drs_charge_restart_active') }}
+            plug={{ states('switch.drs_ac_input') }} stuck={{ states('binary_sensor.drs_cc_but_discharging') }}
       - action: script.sim_log
         data:
           text: "DONE"
 """
 
-LINE = re.compile(r"^([0-9-]{10} [0-9:]{8}\.[0-9]+) \S+ .*?\] SIM (.*)$")
+LINE = re.compile(r"^([0-9-]{10} [0-9:]{8}\.[0-9]+)\S* \S+ .*?\] SIM (.*)$")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -365,6 +382,11 @@ def check(log: str) -> list[str]:
     expect(len(notes) == 1 and "cut short" in notes[0] and "on again" in notes[0], f"D: messages {notes}")
     expect("flag=off plug=on" in end, f"D: end state {end!r}")
 
+    plug, notes, end = scenario("E")
+    interruptions("E", plug, 1)
+    expect(len(notes) == 1 and "Test run" in notes[0] and "is not discharging" in notes[0], f"E: messages {notes}")
+    expect("flag=off plug=on stuck=off" in end, f"E: end state {end!r}")
+
     for line in log.splitlines():
         if " ERROR " in line and ("charge_restart" in line or "DRS charge restart" in line or "drs_" in line):
             problems.append(f"Error in the log: {line[:300]}")
@@ -382,7 +404,7 @@ def main() -> int:
         print("\nLast lines of the Home Assistant log:")
         print("\n".join(log.splitlines()[-80:]))
         return 1
-    print("\nAll four scenarios passed.")
+    print("\nAll five scenarios passed.")
     return 0
 
 

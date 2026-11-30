@@ -12,6 +12,7 @@
 # and tells you the result every time.
 # What it doesn't do: it never interrupts AC power while the battery is below 12.5 V. Then you get a
 # message and decide yourself.
+# To try it: run the automation by hand (Run actions). That does one interruption, whatever the state.
 #
 # The switch must come back on in every case. Read "Before you turn it on" in docs/lifepo4-charging.md first.
 # A smart plug is not an isolator: before you work on the unit, disconnect AC power by hand.
@@ -44,6 +45,8 @@ automation:
       off_seconds: 15            # how long AC stays off. 10 to 20 s worked on the tested unit
       attempts: 3                # interruptions in a row before the automation gives up
       min_battery_voltage: 12.5  # below this, AC power is left alone. The value suits a 12 V LiFePO4 battery
+      # True when you run the automation by hand: one test interruption, whatever the state
+      manual: "{{ trigger.platform is none }}"
     triggers:
       - trigger: state
         entity_id: binary_sensor.drs_cc_but_discharging
@@ -70,9 +73,9 @@ automation:
                 Battery {{ states('sensor.drs_battery_voltage') }} V, {{ states('sensor.drs_battery_current') }} A.
           - stop: The AC input switch isn't ready
       - repeat:
-          count: "{{ attempts }}"
+          count: "{{ 1 if manual else attempts }}"
           sequence:
-            - if: "{{ not is_state('binary_sensor.drs_cc_but_discharging', 'on') }}"
+            - if: "{{ not manual and not is_state('binary_sensor.drs_cc_but_discharging', 'on') }}"
               then:
                 - stop: The state ended by itself
             - if: "{{ states('sensor.drs_battery_voltage') | float(0) < min_battery_voltage }}"
@@ -81,9 +84,10 @@ automation:
                   data:
                     title: "DRS-240: charge restart"
                     message: >-
-                      The battery is discharging on AC, but it is at {{ states('sensor.drs_battery_voltage') }} V,
-                      below the limit of {{ min_battery_voltage }} V. AC power was not interrupted.
-                      To restart the charge yourself, interrupt AC power to the DRS for 10 to 20 s.
+                      {{ 'Test run' if manual else 'The battery is discharging on AC' }}: the battery is at
+                      {{ states('sensor.drs_battery_voltage') }} V, below the limit of {{ min_battery_voltage }} V.
+                      AC power was not interrupted.
+                      {% if not manual %}To restart the charge yourself, interrupt AC power to the DRS for 10 to 20 s.{% endif %}
                 - stop: The battery is too low
             # The interruption. The flag tells the guard that the switch is off on purpose.
             - action: input_boolean.turn_on
@@ -121,19 +125,21 @@ automation:
             - action: input_boolean.turn_off
               target:
                 entity_id: input_boolean.drs_charge_restart_active
-            # On the tested unit the charge started 13 to 25 s after AC returned
+            # On the tested unit the charge started within half a minute after AC returned
             - delay: "00:02:00"
-            - if: "{{ is_state('binary_sensor.drs_cc_but_discharging', 'off') }}"
+            - if: "{{ manual or is_state('binary_sensor.drs_cc_but_discharging', 'off') }}"
               then:
                 - action: script.drs_notify
                   data:
                     title: "DRS-240: charge restart"
                     message: >-
-                      The battery was discharging on AC. AC power was interrupted for {{ off_seconds }} s
-                      (attempt {{ repeat.index }} of {{ attempts }}).
+                      {% if manual %}Test run: AC power was interrupted for {{ off_seconds }} s.
+                      {%- else %}The battery was discharging on AC. AC power was interrupted for {{ off_seconds }} s
+                      (attempt {{ repeat.index }} of {{ attempts }}).{% endif %}
                       {% if is_state('binary_sensor.drs_ac_fail', 'on') %}Now AC power is missing.
                       {%- elif is_state('binary_sensor.drs_link', 'off') %}Now the Modbus link is down, so the result is unknown.
-                      {%- else %}The battery is no longer discharging.{% endif %}
+                      {%- elif is_state('binary_sensor.drs_cc_but_discharging', 'on') %}The battery is discharging on AC.
+                      {%- else %}The battery is {{ 'not' if manual else 'no longer' }} discharging.{% endif %}
                       Battery {{ states('sensor.drs_battery_voltage') }} V, {{ states('sensor.drs_battery_current') }} A,
                       CHG_STATUS {{ states('sensor.drs_charge_status_raw') }}.
                 - stop: Done
