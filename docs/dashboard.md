@@ -33,7 +33,7 @@ The file contains three blocks whose lines start with `# optional:`. They're for
 | --- | --- | --- |
 | Badge **Battery** | Temperature at the battery | A temperature sensor fixed to the battery |
 | Tile **On the battery** | The same temperature, in the Power section | The same sensor |
-| Tile **AC input switch** | The smart plug or relay in front of the DRS | A switch entity for it |
+| Tile **AC input switch** | The smart plug or relay in front of the DRS | A switch entity for it. Use the same entity as in the charge restart package |
 
 To turn a block on, edit the file before you paste it:
 

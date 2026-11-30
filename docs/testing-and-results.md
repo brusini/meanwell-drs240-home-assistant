@@ -23,6 +23,8 @@ The alerts that ran during these tests are earlier versions of the ones in the p
 | --- | --- |
 | Outages from the rest state, bench, final configuration | 11 of 11 recharged by themselves: 5 seconds to 15 minutes, load 2.6 A |
 | Outages on site, with at least 2 minutes of AC afterward | 67 of 69 recharged by themselves. See [When the charge doesn't restart](lifepo4-charging.md#when-the-charge-doesnt-restart) for the other two |
+| AC interrupted for 10 to 20 seconds in the "CC but discharging" state | Charge started every time on site, 5 of 5. On the bench too, except after a start from the battery with the force-start pins linked |
+| Charge restart automation | Passes its five scenarios in Home Assistant against a simulated unit. Not yet triggered by a failed restart on a real unit |
 | Discharge to the cut-off | About 49 Ah delivered. The counter reached 0% two minutes before the cut-off. Cut-off at 11.20 V, as set |
 | AC power back after the cut-off | Output on by itself, charge at 6.11 A at once, Modbus link back without a restart of Home Assistant |
 | Outage 10 minutes after that recovery | Ran on the battery normally |
@@ -81,9 +83,18 @@ How the outages were counted: an outage is a period with the `AC_FAIL` bit set, 
 
 The count starts when the installation was finished. During the installation session itself, with AC being switched by hand, the "CC but discharging" state appeared twice more, after interruptions of 10 and 30 seconds at a load of about 1.5 A. Both were cleared by the next interruption within minutes.
 
+### Day 16: a third failed restart
+
+On day 16, the state appeared a third time, after the third of three short outages within 4 minutes. The battery fed the load for 52 minutes, about 1.5 Ah, until AC was switched off for 13 seconds with the smart plug. The alert **Battery discharging on AC** had fired 20 minutes into the episode.
+
+With the days up to that point included, 16 days in all: 149 AC-fail events, 71 hours without AC power, and 76 charge restarts of 79. By load: 40 of 40 at 2 A or more, 36 of 39 below 2 A. By length of the outage: 22 of 22 above 30 seconds, 54 of 57 at 30 seconds or less.
+
+The three failures are five days apart. Each one ended with the next interruption of AC power. See [The fix: interrupt AC power](lifepo4-charging.md#the-fix-interrupt-ac-power).
+
 ## What wasn't tested
 
 - A soak of several days without any outage. The longest rest period is 15.9 hours.
+- The charge restart package through a failed restart on a real unit. Each of its steps was done by hand on the tested unit, and the package runs against a simulated unit.
 - How far the battery discharges in the "CC but discharging" state if AC power never drops.
 - The idle battery current with a clamp meter. The reading of the unit can't resolve it.
 - Charging at a battery temperature below 8°C.
@@ -107,11 +118,12 @@ Do these in order, and stay on site until the first two have passed. The first t
 1. **Short outage.** With the battery full and the unit in the rest state, switch AC off for 2 minutes.
    - The loads keep running, and `binary_sensor.drs_on_battery` turns on.
    - Switch AC on. Within a minute `sensor.drs_battery_current` must be positive, close to the current you set with the knob.
-2. **Repeat it.** Do at least five more outages, including some of 10 to 15 seconds and some at your lowest load. Short outages at a light load are where the tested unit failed to restart the charge. If the battery current stays negative after AC returns, you've found the state. Interrupt AC for 10 to 20 seconds to clear it. That isn't a contradiction: the failure is intermittent, and the same short interruption usually restarts the charge.
+2. **Repeat it.** Do at least five more outages, including some of 10 to 15 seconds and some at your lowest load. Short outages at a light load are where the tested unit failed to restart the charge. If the battery current stays negative after AC returns, you've found the state. Interrupt AC for 10 to 20 seconds to clear it, or wait 5 minutes for the charge restart automation to do it. That isn't a contradiction: the failure is intermittent, and the same short interruption usually restarts the charge.
 3. **Rest.** After the charge completes, leave the system alone for 12 hours. The battery current should read close to 0, the battery voltage should settle and stay flat, and no alert should fire.
 4. **Alerts.** Switch AC off for 6 minutes. The "no AC power" alert must arrive after 5. Switch AC on. The "AC power is back" alert must say that the battery is charging.
-5. **Link.** Unplug the USB adapter for 3 minutes. The "no Modbus link" alert must arrive. Plug it in again. The link should recover by itself within a few minutes.
-6. **Discharge to the cut-off, optional.** This measures your real capacity and proves that the output comes back by itself.
+5. **Charge restart.** If you installed the charge restart package, do its [test run](home-assistant-setup.md#recommended-the-charge-restart-automation). The switch must go off for 15 seconds and come back on, and the "Test run" message must arrive 2 minutes later.
+6. **Link.** Unplug the USB adapter for 3 minutes. The "no Modbus link" alert must arrive. Plug it in again. The link should recover by itself within a few minutes.
+7. **Discharge to the cut-off, optional.** This measures your real capacity and proves that the output comes back by itself.
    - Start from the rest state with Home Assistant recording and powered independently of the DRS.
    - Switch AC off and wait. Note when each low-battery alert arrives.
    - At the cut-off the output switches off and the unit stops answering.

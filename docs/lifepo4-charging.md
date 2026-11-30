@@ -1,6 +1,6 @@
 # LiFePO4 charging
 
-The DRS-240 manual lists lithium batteries as supported, but with the factory settings the tested unit slowly drained a LiFePO4 battery while AC power was present. This page explains why, lists what was tried, and describes the configuration that worked, including the two times it didn't.
+The DRS-240 manual lists lithium batteries as supported, but with the factory settings the tested unit slowly drained a LiFePO4 battery while AC power was present. This page explains why, lists what was tried, and describes the configuration that worked, the times it didn't, and the fix for those.
 
 > [!IMPORTANT]
 > **The short version, for a 12 V LiFePO4 battery:**
@@ -10,9 +10,9 @@ The DRS-240 manual lists lithium batteries as supported, but with the factory se
 > 3. Install the Home Assistant package, so that you can see the battery current and get the alerts.
 > 4. Set the charge current with the knob.
 > 5. Raise the battery cut-off above the minimum voltage of your loads. The tested unit uses 11.20 V.
-> 6. Add a way to interrupt AC power remotely.
+> 6. Put a smart plug or relay on the AC input, and install the automation that restarts the charge with it.
 >
-> This is what worked on one unit with one battery. It isn't a fix from Mean Well, and step 6 is there because it doesn't work every time.
+> This is what worked on one unit with one battery. It isn't a fix from Mean Well. Steps 1 to 5 don't work every time: about once in five days, the charge didn't restart after a short outage. Step 6 is the fix for that: a short interruption of AC power restarted the charge every time.
 
 ## The problem
 
@@ -73,6 +73,7 @@ All measurements are from one DRS-240-12 with a 12.8 V, 50 Ah LiFePO4 battery. T
 | 2026-10-27 | same | Full restart: AC off, fuse out, fuse in, AC on | Charge at 6.12 A after 22 seconds |
 | 2026-10-28 | same | Rest for 12 hours | Battery current 0.02–0.04 A, battery flat at 13.81 V. No drain, no restart of the charge |
 | Two weeks on site | same, load 1.5–2.3 A | 69 outages followed by at least 2 minutes of AC | Charge started by itself after 67. Twice the unit stayed in "CC but discharging" |
+| Day 16 on site | same, load 1.6 A | 10-second outage, the third within 4 minutes | "CC but discharging" for the third time |
 
 A note on the rows of October 15 and 16: a first link sat on CN12 pins 7 and 8 during those tests. It probably made no contact. The unit behaved as it did without a link, and when the link was replaced on October 20, the behavior changed at once.
 
@@ -107,7 +108,7 @@ Then, with Home Assistant:
 1. Install the [package](home-assistant-setup.md). You need it for the next two steps, and its alerts watch the charge from then on.
 2. [Set the charge current](#set-the-charge-current) with the knob.
 3. [Set the battery cut-off](#set-the-battery-cut-off).
-4. Add a [smart plug or relay](hardware-and-wiring.md#a-smart-plug-or-relay-on-the-ac-input) to the AC input.
+4. Add a [smart plug or relay](hardware-and-wiring.md#a-smart-plug-or-relay-on-the-ac-input) to the AC input, and the [automation that uses it](#restart-the-charge-automatically).
 
 In Home Assistant, `sensor.drs_active_curve` then reads "2-stage, flooded preset: boost 14.2 V, no float". `CURVE_CONFIG` should read 198 on a unit with factory settings: 128, plus 64 for 2-stage, plus 2 for the flooded preset, plus 4 for the factory temperature compensation setting. The tested unit reads 194, because its temperature compensation was switched off earlier. The 198 is calculated from the bit field, not observed.
 
@@ -199,20 +200,21 @@ The full numbers are in [Testing and results](testing-and-results.md).
 
 ## When the charge doesn't restart
 
-Twice in the two weeks of site data, the tested unit went into the "CC but discharging" state after AC power returned.
+About once in five days, the tested unit went into the "CC but discharging" state after AC power returned: twice in the two weeks of site statistics, and a third time on day 16.
 
 | Case | Before | Outage | Load | What followed |
 | --- | --- | --- | --- | --- |
 | First | Rest state, battery full | 15 seconds | 1.63 A | Battery fed the load for 112 minutes, about 3.2 Ah. Ended when AC was switched off for 18 seconds with the smart plug: charge at 6.1 A right after |
 | Second, five days later | End of a charge, constant-voltage stage | 10 seconds | 1.59 A | Battery fed the load for 150 minutes, about 4.3 Ah. Ended with the next natural outage, 10 seconds long: charge at 6.13 A 13 seconds after AC returned |
+| Third, five days after the second | Constant-voltage stage, 16 seconds after the previous outage ended | 10 seconds, the third outage within 4 minutes | 1.59 A | Battery fed the load for 52 minutes, about 1.5 Ah. Ended when AC was switched off for 13 seconds with the smart plug: charge at 6.13 A within 10 seconds after AC returned |
 
-What the two cases, and the earlier bench cases, have in common:
+What the three cases, and the earlier bench cases, have in common:
 
-- **A light load.** Every failure on record happened with less than 1.7 A on the output. With 2 A or more, the charge restarted 38 of 38 times on site and 11 of 11 times on the bench. With less than 2 A it restarted 29 of 31 times on site.
-- **On site, a very short outage.** Both site failures followed outages of 10 to 15 seconds. After outages longer than 30 seconds, the charge restarted 19 of 19 times. That isn't a rule, though: in the early bench tests, with a load of about 1.5 A, the charge failed to restart after outages of 45 seconds, 80 seconds, 7 minutes, and 8.5 minutes. And during the installation session on site, which isn't part of the statistics, the state appeared twice more after interruptions of 10 and 30 seconds at about 1.5 A.
+- **A light load.** Every failure on record happened with less than 1.7 A on the output. In the 16 days on site, the charge restarted 40 of 40 times with 2 A or more, and 36 of 39 times with less. On the bench at 2.6 A it restarted 11 of 11 times.
+- **On site, a very short outage.** All three site failures followed outages of 10 to 15 seconds. After outages longer than 30 seconds, the charge restarted 22 of 22 times. That isn't a rule, though: in the early bench tests, with a load of about 1.5 A, the charge failed to restart after outages of 45 seconds, 80 seconds, 7 minutes, and 8.5 minutes. And during the installation session on site, which isn't part of the statistics, the state appeared twice more after interruptions of 10 and 30 seconds at about 1.5 A.
 - **No pattern beyond that.** The day after the first failure, an outage of similar length, from the same state, at the same load, was followed by a normal charge.
 
-So the failure is intermittent. The load looks like a factor, and on site the length of the outage did too. The cause isn't known.
+So the failure is intermittent, and it keeps coming back. The load looks like a factor, and on site the length of the outage did too. The cause isn't known. The three site cases are five days apart, which may be chance.
 
 How to recognize it:
 
@@ -220,17 +222,56 @@ How to recognize it:
 - `CHG_STATUS` reads 2 (CC).
 - The output voltage stays equal to the battery voltage and falls slowly. When a charge really starts, the output steps up above the battery voltage within seconds.
 
-What it costs: the battery discharges at the load current for as long as the state lasts. On site, the two episodes ended after about two hours and after two and a half hours, with the next interruption of AC power: once a deliberate one, once a natural outage. On a site where AC power never drops, nothing would end it. How far the battery would discharge wasn't tested. By the manual, the next automatic restart of the charge is at 80% of the boost voltage, which is 11.36 V with the flooded preset.
+What it costs: the battery discharges at the load current for as long as the state lasts. On site, the three episodes lasted from 52 minutes to two and a half hours, and each ended with the next interruption of AC power: twice a deliberate one, once a natural outage. On a site where AC power never drops, nothing would end it. How far the battery would discharge wasn't tested. By the manual, the next automatic restart of the charge is at 80% of the boost voltage, which is 11.36 V with the flooded preset.
 
-What to do:
+### The fix: interrupt AC power
 
-1. Let the package tell you. The alert **Battery discharging on AC** fires after 20 minutes in this state. In the second case it fired 20 minutes into the episode.
-2. Interrupt AC power to the DRS for 10 to 20 seconds, with the smart plug or by hand. The loads run from the battery in the meantime.
-3. Check that the battery current turns positive within a few seconds after AC returns.
+A short interruption of AC power ends the state. On site it did so all five times the state appeared, the two during the installation included. Three times AC was switched off with the smart plug, for 11, 13, and 18 seconds. Twice another interruption came first. Each time, the charge started within half a minute after AC returned. On the bench, an interruption of 5 seconds was enough.
 
-On the bench, an interruption of 5 seconds was enough. The one exception: after a start from the battery with the force-start pins linked, interrupting AC power didn't help, and only reconnecting the battery did. That's one more reason to leave those pins open.
+The one exception: after a start from the battery with the force-start pins linked, interrupting AC power didn't help, and only reconnecting the battery did. That's one more reason to leave those pins open.
 
-**About automating the restart.** An automation that switches the plug off for 10 seconds when this state is detected was designed, but never built or tested, so this repository doesn't include one. If you write your own, limit the number of attempts, make sure the plug always switches on again by itself, and never let it switch off while the battery is low.
+To do it by hand:
+
+1. Interrupt AC power to the DRS for 10 to 20 seconds, with the smart plug or at the supply. The loads run from the battery in the meantime.
+2. Check that the battery current turns positive within half a minute after AC returns.
+
+Without the automation below, the alert **Battery discharging on AC** tells you when to do it. It fires after 20 minutes in this state. In the second and the third case it fired 20 minutes into the episode.
+
+### Restart the charge automatically
+
+The optional package [`drs240_charge_restart.yaml`](../homeassistant/packages/drs240_charge_restart.yaml) does the interruption for you, through the smart plug or relay on the AC input. With it, a failed restart costs a few minutes of battery instead of hours, and nobody has to react to an alert.
+
+What it does:
+
+1. It watches for the state: AC power present, constant-current stage reported, battery current below –0.3 A. The package adds `binary_sensor.drs_cc_but_discharging` for this.
+2. When the state has lasted 5 minutes, it switches the AC input off for 15 seconds and on again.
+3. Two minutes later it checks again. If the battery is still discharging, it repeats the interruption, up to three times in a row.
+4. It tells you the result through `script.drs_notify`: restarted, or failed after three attempts.
+
+What keeps it from doing harm:
+
+- **It makes sure the switch comes back on.** After switching on, it checks the state of the switch and tries again, up to six times. A second automation, the guard, switches the AC input on if a run was cut short, for example because Home Assistant restarted during the 15 seconds. If the switch still stays off, you get a message.
+- **It leaves a low battery alone.** Below 12.5 V at the battery, it doesn't interrupt AC power and sends a message instead. The value suits a 12 V LiFePO4 battery: in the discharge tests, the tested battery reached 12.5 V with about a tenth of its charge left, at least an hour and a half before the cut-off.
+- **It runs at most once an hour,** and only in the state described. A battery that discharges in the float stage of 3-stage mode isn't touched.
+
+> [!WARNING]
+> This automation switches off the AC supply of your UPS. If the switch didn't come back on, the DRS would run from the battery down to the cut-off, and then the output would stay off. Before you turn the automation on:
+>
+> - Set the power-on state of the plug or relay to on.
+> - Use a plug that Home Assistant controls over the local network, not through a cloud service.
+> - If the plug can switch back on by itself after a set time, turn that on and set it to about a minute. Then the return doesn't depend on Home Assistant.
+> - Do a test run while you're on site.
+>
+> A smart plug isn't an isolator. Before you work on the unit, disconnect AC power by hand.
+
+The steps to install it and to do the test run are in [Home Assistant setup](home-assistant-setup.md#recommended-the-charge-restart-automation).
+
+How far it's tested:
+
+- **The interruption** ended the state on the tested unit every time, as described above.
+- **The detection** is the condition of the alert **Battery discharging on AC**, narrowed to the constant-current stage. That alert fired in the second and the third case.
+- **The automation itself** runs in Home Assistant against a simulated unit every time this repository changes: a restart at the first attempt, three attempts without success, the voltage limit, the guard, and the test run.
+- **Not yet:** a failed restart on a real unit that the automation cleared by itself. All three site cases happened before the automation existed. If it works for you, or doesn't, please open a field report.
 
 ## What isn't explained
 
