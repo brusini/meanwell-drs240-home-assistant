@@ -138,7 +138,7 @@ If you use a LiFePO4 battery and have a smart plug or relay on the AC input, add
 4. Check the configuration and restart Home Assistant.
 5. Do a test run while you're on site. Go to **Settings** > **Automations & scenes**, open the menu of **DRS charge restart**, and select **Run actions**. The switch must go off and come back on after 15 seconds, and the loads must keep running. Two minutes later you get a message that starts with "Test run".
 
-A test run does one interruption, whatever the state of the charge. It still respects the voltage limit.
+A test run does one interruption, whatever the state of the charge. It still respects the voltage limit. It also counts as a run: for the next hour, the automation doesn't act by itself.
 
 ### Optional: the battery cold alert
 
